@@ -136,11 +136,6 @@
             box-shadow: 0 0 8px rgba(101,214,138,0.65);
         }
 
-        .header-stats-note {
-            color: rgba(255,255,255,0.45);
-            font-size: 8px;
-        }
-
         /* HERO */
 
         .hero {
@@ -604,10 +599,6 @@
                 font-size: 10px;
             }
 
-            .header-stats-note {
-                font-size: 7px;
-            }
-
             .hero {
                 min-height: 650px;
                 padding: 120px 6% 100px;
@@ -703,7 +694,6 @@
                     ONLINE <strong id="discord-online">—</strong>
                 </div>
             </div>
-            <span class="header-stats-note" id="discord-stats-note" aria-live="polite">Connecting to Discord…</span>
         </div>
 
     </header>
@@ -919,7 +909,6 @@
 
         // Public Discord invite counts; no bot or API key required.
         const discordInviteCode = 'hKm6cDgST';
-        const discordStatsNote = document.getElementById('discord-stats-note');
 
         async function refreshDiscordStats() {
             try {
@@ -940,9 +929,7 @@
 
                 document.getElementById('discord-total').textContent = total.toLocaleString('en-IN');
                 document.getElementById('discord-online').textContent = online.toLocaleString('en-IN');
-                discordStatsNote.textContent = 'Updates every 30 seconds';
             } catch (error) {
-                discordStatsNote.textContent = 'Community counts are temporarily unavailable.';
             }
         }
 
