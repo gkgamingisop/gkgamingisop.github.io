@@ -100,5 +100,4 @@ document.getElementById('start').onclick=()=>{started=true;document.getElementBy
 document.getElementById('cam').onclick=changeCam;document.getElementById('weather').onclick=toggleNight;
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7))});
 camera.position.set(0,5,12);camera.lookAt(0,1,0);
-})();
 </script></body></html>
