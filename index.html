@@ -99,6 +99,48 @@
             box-shadow: 0 8px 30px rgba(240,120,50,0.2);
         }
 
+        .header-right {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 6px;
+        }
+
+        .header-discord-stats {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            color: rgba(255,255,255,0.72);
+            font-size: 9px;
+            font-weight: 800;
+            letter-spacing: 0.7px;
+        }
+
+        .header-discord-stat {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .header-discord-stat strong {
+            color: var(--yellow);
+            font-size: 11px;
+            font-weight: 900;
+        }
+
+        .online-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #65d68a;
+            box-shadow: 0 0 8px rgba(101,214,138,0.65);
+        }
+
+        .header-stats-note {
+            color: rgba(255,255,255,0.45);
+            font-size: 8px;
+        }
+
         /* HERO */
 
         .hero {
@@ -553,6 +595,19 @@
                 font-size: 9px;
             }
 
+            .header-discord-stats {
+                gap: 9px;
+                font-size: 8px;
+            }
+
+            .header-discord-stat strong {
+                font-size: 10px;
+            }
+
+            .header-stats-note {
+                font-size: 7px;
+            }
+
             .hero {
                 min-height: 650px;
                 padding: 120px 6% 100px;
@@ -629,14 +684,27 @@
             <img src="dccc7b68601b277504ee1adb317e885d.webp" alt="GK Gaming Logo">
         </a>
 
-        <a
-            href="https://discord.gg/SZFxAamC3Y"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="join-btn"
-        >
-            JOIN DISCORD →
-        </a>
+        <div class="header-right">
+            <a
+                href="https://discord.gg/SZFxAamC3Y"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="join-btn"
+            >
+                JOIN DISCORD →
+            </a>
+
+            <div class="header-discord-stats" aria-label="GK Gaming Discord member counts">
+                <div class="header-discord-stat">
+                    MEMBERS <strong id="discord-total">—</strong>
+                </div>
+                <div class="header-discord-stat">
+                    <span class="online-dot"></span>
+                    ONLINE <strong id="discord-online">—</strong>
+                </div>
+            </div>
+            <span class="header-stats-note" id="discord-stats-note" aria-live="polite">Connecting to Discord…</span>
+        </div>
 
     </header>
 
@@ -848,6 +916,38 @@
         revealElements.forEach(element => {
             observer.observe(element);
         });
+
+        // Public Discord invite counts; no bot or API key required.
+        const discordInviteCode = 'hKm6cDgST';
+        const discordStatsNote = document.getElementById('discord-stats-note');
+
+        async function refreshDiscordStats() {
+            try {
+                const response = await fetch(
+                    `https://discord.com/api/v10/invites/${discordInviteCode}?with_counts=true`,
+                    { headers: { 'Accept': 'application/json' }, cache: 'no-store' }
+                );
+
+                if (!response.ok) throw new Error('Discord stats unavailable');
+
+                const data = await response.json();
+                const total = data.approximate_member_count;
+                const online = data.approximate_presence_count;
+
+                if (typeof total !== 'number' || typeof online !== 'number') {
+                    throw new Error('Discord did not return member counts');
+                }
+
+                document.getElementById('discord-total').textContent = total.toLocaleString('en-IN');
+                document.getElementById('discord-online').textContent = online.toLocaleString('en-IN');
+                discordStatsNote.textContent = 'Updates every 30 seconds';
+            } catch (error) {
+                discordStatsNote.textContent = 'Community counts are temporarily unavailable.';
+            }
+        }
+
+        refreshDiscordStats();
+        setInterval(refreshDiscordStats, 30 * 1000);
     </script>
 
 </body>
