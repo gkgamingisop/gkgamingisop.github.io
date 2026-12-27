@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PASSO — Mountain Drive</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101a1c;font-family:Manrope,Arial,sans-serif}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none;color:#fff;display:none}.top{position:absolute;top:25px;left:30px;right:30px;display:flex;justify-content:space-between;align-items:flex-start}.brand{font-size:13px;font-weight:800;letter-spacing:.28em}.sub{font:10px 'DM Mono';letter-spacing:.16em;color:#c2d0ca;margin-top:5px}.right{text-align:right;font:10px 'DM Mono';letter-spacing:.12em;color:#e0e8e3}.speed{position:absolute;bottom:26px;right:34px;text-align:right}.speed strong{font-size:64px;line-height:1;font-weight:600;letter-spacing:-.07em}.speed small{font:11px 'DM Mono';letter-spacing:.2em;color:#d5e1da}.gear{font:12px 'DM Mono';color:#e6b77d;margin-top:6px}.help{position:absolute;bottom:30px;left:30px;font:10px 'DM Mono';letter-spacing:.08em;line-height:1.9;color:#e1e8e2}.help b{color:#fff}.bar{height:2px;width:150px;background:#ffffff44;margin-top:10px}.bar i{display:block;height:100%;width:0;background:#e6b77d}
+#start{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(90deg,rgba(7,17,18,.83),rgba(7,17,18,.16)),linear-gradient(0deg,rgba(7,17,18,.5),transparent 60%);color:white}.panel{width:min(560px,90vw);margin-left:min(8vw,100px)}.eyebrow{font:11px 'DM Mono';letter-spacing:.28em;color:#e5bd8d}.panel h1{font-size:clamp(54px,9vw,104px);line-height:.88;letter-spacing:-.085em;margin:20px 0 18px;font-weight:700}.panel p{max-width:390px;color:#c4d0c9;font-size:14px;line-height:1.8}.startbtn{margin-top:28px;border:0;background:#e8bd8c;color:#18201d;padding:16px 25px;font:700 11px 'DM Mono';letter-spacing:.18em;cursor:pointer;transition:.2s}.startbtn:hover{background:#fff;transform:translateY(-2px)}.note{font:10px 'DM Mono';color:#aebbb3;letter-spacing:.12em;margin-top:22px}
+#loading{position:fixed;inset:0;display:grid;place-items:center;color:#fff;font:11px 'DM Mono';letter-spacing:.2em;background:#101a1c}
+@media(max-width:600px){.top{top:18px;left:18px;right:18px}.help{left:18px;bottom:18px}.speed{right:18px;bottom:20px}.speed strong{font-size:48px}.panel{margin:0 22px}}
+</style>
+</head>
+<body>
+<div id="loading">PREPARING THE ROAD…</div>
+<div id="start" style="display:none"><div class="panel"><div class="eyebrow">THE ALPINE ROUTE · 01</div><h1>FIND<br>YOUR<br>LINE.</h1><p>A quiet road through the mountains. No finish line, no rush. Just you, the road and the open air.</p><button class="startbtn" id="go">START DRIVING&nbsp; ↗</button><div class="note">W A S D / ARROW KEYS TO DRIVE&nbsp; · &nbsp;C TO CHANGE CAMERA</div></div></div>
+<div id="hud"><div class="top"><div><div class="brand">PASSO <span style="color:#e6b77d">/</span> SERA</div><div class="sub">MOUNTAIN DRIVE · FREE ROAM</div></div><div class="right">DOLOMITES, ITALY<br><span style="color:#e6b77d">●</span> CLEAR SKIES</div></div><div class="help"><b>W / ↑</b> ACCELERATE &nbsp; <b>S / ↓</b> BRAKE<br><b>A D / ← →</b> STEER &nbsp; <b>SPACE</b> HANDBRAKE<br><b>C</b> CAMERA VIEW<div class="bar"><i id="power"></i></div></div><div class="speed"><strong id="speed">000</strong> <small>KM/H</small><div class="gear">D&nbsp; · &nbsp;<span id="gear">1</span></div></div></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const loading=document.querySelector('#loading'),start=document.querySelector('#start'),hud=document.querySelector('#hud');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9db9bc);scene.fog=new THREE.Fog(0x9db9bc,170,850);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,1400);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xe4f2ef,0x52615a,2.0));
+const sun=new THREE.DirectionalLight(0xffe3bd,3.2);sun.position.set(-100,160,-80);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-180;sun.shadow.camera.right=180;sun.shadow.camera.top=180;sun.shadow.camera.bottom=-180;scene.add(sun);
+const mat=(c,r=.8,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(2200,2200),mat(0x536b58));ground.rotation.x=-Math.PI/2;ground.position.y=-.35;ground.receiveShadow=true;scene.add(ground);
+const roadMat=mat(0x343a3b,.95),lineMat=mat(0xe4ddc9),edgeMat=mat(0xb6b3a7);
+function roadX(z){return Math.sin(z*.0022)*34+Math.sin(z*.0008)*48}
+const roadPts=[];for(let z=520;z>=-1500;z-=12)roadPts.push(new THREE.Vector3(roadX(z),-.18,z));
+const curve=new THREE.CatmullRomCurve3(roadPts);const frames=curve.computeFrenetFrames(500,false);
+function ribbon(width,y,material,offset=0){const verts=[],idx=[];const seg=500;for(let i=0;i<=seg;i++){const t=i/seg,p=curve.getPointAt(t),n=frames.normals[Math.min(i,seg)];for(const s of [-1,1]){const q=p.clone().addScaledVector(n,s*(width/2+offset));q.y=y;verts.push(q.x,q.y,q.z)}}for(let i=0;i<seg;i++){let a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2)}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex(idx);g.computeVertexNormals();const mesh=new THREE.Mesh(g,material);mesh.receiveShadow=true;scene.add(mesh);return mesh}
+ribbon(13,-.13,roadMat);ribbon(.22,-.105,lineMat,-6.1);ribbon(.22,-.105,lineMat,6.1);
+const dashGeo=new THREE.BoxGeometry(.16,.035,5.5);for(let z=-1450;z<520;z+=22){const d=new THREE.Mesh(dashGeo,lineMat);d.position.set(roadX(z),-.075,z);d.rotation.y=-Math.atan((roadX(z+2)-roadX(z-2))/4);scene.add(d)}
+// Alpine peaks
+const rockMats=[mat(0x71817b),mat(0x87928a),mat(0x66766f)];
+for(let i=0;i<44;i++){const z=-1450+i*48,x=roadX(z)+(i%2?1:-1)*(180+Math.random()*250),h=90+Math.random()*190,r=75+Math.random()*100;const g=new THREE.ConeGeometry(r,h,5);const m=new THREE.Mesh(g,rockMats[i%3]);m.position.set(x,h/2-2,z);m.rotation.y=Math.random()*2; m.castShadow=true;scene.add(m);const snow=new THREE.Mesh(new THREE.ConeGeometry(r*.31,h*.32,5),mat(0xd5dcd5));snow.position.set(x,h*.84,z);snow.rotation.y=m.rotation.y;scene.add(snow)}
+// Forests
+const trunkMat=mat(0x594b3c),leafMats=[mat(0x294b3e),mat(0x355b49),mat(0x466650)];
+function tree(x,z,s=1){const group=new THREE.Group();const tr=new THREE.Mesh(new THREE.CylinderGeometry(.22*s,.34*s,3.3*s,6),trunkMat);tr.position.y=1.5*s;group.add(tr);for(let j=0;j<3;j++){const cone=new THREE.Mesh(new THREE.ConeGeometry((2.2-j*.42)*s,3.4*s,7),leafMats[(j+Math.floor(Math.random()*3))%3]);cone.position.y=(3+j*1.45)*s;cone.castShadow=true;group.add(cone)}group.position.set(x,0,z);scene.add(group)}
+for(let z=-1450;z<530;z+=15){const cx=roadX(z);for(const side of [-1,1]){if(Math.random()>.18)tree(cx+side*(15+Math.random()*105),z+(Math.random()-.5)*10,.7+Math.random()*.9)}}
+// Lakeside water
+const lake=new THREE.Mesh(new THREE.PlaneGeometry(300,500),new THREE.MeshStandardMaterial({color:0x668f91,roughness:.25,metalness:.18}));lake.rotation.x=-Math.PI/2;lake.position.set(roadX(-500)+260,-.28,-500);scene.add(lake);
+// Car
+const car=new THREE.Group();scene.add(car);
+const body=mat(0xc85d37,.3,.42),dark=mat(0x151d20,.28,.2),glass= new THREE.MeshStandardMaterial({color:0x263c42,roughness:.15,metalness:.3}),rubber=mat(0x17191a),rim=mat(0xb8bcb7,.24,.75),lamp=mat(0xffe7b0,.2);
+const chassis=new THREE.Mesh(new THREE.BoxGeometry(2.05,.62,4.45),body);chassis.position.y=.85;chassis.castShadow=true;car.add(chassis);
+const hood=new THREE.Mesh(new THREE.BoxGeometry(1.95,.18,1.25),body);hood.position.set(0,1.12,-1.42);car.add(hood);
+const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.62,.78,2.1),glass);cabin.position.set(0,1.48,.25);cabin.castShadow=true;car.add(cabin);
+const roof=new THREE.Mesh(new THREE.BoxGeometry(1.58,.12,1.55),body);roof.position.set(0,1.9,.2);car.add(roof);
+const bumper=new THREE.Mesh(new THREE.BoxGeometry(2.08,.22,.25),dark);bumper.position.set(0,.55,-2.18);car.add(bumper);
+for(const x of [-.73,.73]){const l=new THREE.Mesh(new THREE.BoxGeometry(.42,.16,.08),lamp);l.position.set(x,.99,-2.22);car.add(l);const tl=new THREE.Mesh(new THREE.BoxGeometry(.4,.13,.08),mat(0xc42d20));tl.position.set(x,.95,2.23);car.add(tl)}
+const wheels=[];for(const x of [-1,1])for(const z of [-1.45,1.48]){const w=new THREE.Group();w.position.set(x,.52,z);const tire=new THREE.Mesh(new THREE.CylinderGeometry(.43,.43,.28,20),rubber);tire.rotation.z=Math.PI/2;tire.castShadow=true;w.add(tire);const hub=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,.295,12),rim);hub.rotation.z=Math.PI/2;w.add(hub);car.add(w);wheels.push(w)}
+const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();if(e.code==='KeyC'&&!e.repeat)cameraMode=(cameraMode+1)%2});addEventListener('keyup',e=>keys[e.code]=false);
+let cameraMode=0,started=false,speed=0,heading=0,px=roadX(0),pz=0,steer=0,last=performance.now();
+car.position.set(px,0,pz);camera.position.set(px,5,10);camera.lookAt(px,1,0);
+document.querySelector('#go').addEventListener('click',()=>{started=true;start.style.display='none';hud.style.display='block';last=performance.now()});
+loading.style.display='none';start.style.display='grid';
+function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.04);last=now;if(started){const forward=keys.KeyW||keys.ArrowUp,back=keys.KeyS||keys.ArrowDown,left=keys.KeyA||keys.ArrowLeft,right=keys.KeyD||keys.ArrowRight,hand=keys.Space;
+if(forward)speed+=27*dt;else speed-=8*dt;if(back)speed-=52*dt;if(hand)speed-=38*dt;speed=THREE.MathUtils.clamp(speed,-12,62);
+const target=(left?1:0)-(right?1:0);steer=THREE.MathUtils.damp(steer,target,7,dt);heading+=steer*(.65+Math.abs(speed)*.025)*dt*Math.sign(speed||1);
+px+=Math.sin(heading)*speed*dt;pz-=Math.cos(heading)*speed*dt;
+const center=roadX(pz),off=Math.abs(px-center);if(off>6.4){speed*=Math.max(.92,1-dt*1.8);if(off>18){px=THREE.MathUtils.damp(px,center+Math.sign(px-center)*17,1.2,dt)}}
+car.position.set(px,Math.max(0,(off>6.5?Math.sin(now*.025)*.035:0)),pz);car.rotation.y=heading;wheels.forEach((w,i)=>{w.rotation.x-=speed*dt*1.8;if(i<2)w.rotation.y=steer*.35});
+const backVec=new THREE.Vector3(Math.sin(heading),0,-Math.cos(heading));let desired,look;if(cameraMode===0){desired=car.position.clone().addScaledVector(backVec,-10).add(new THREE.Vector3(0,4.4,0));look=car.position.clone().addScaledVector(backVec,7).add(new THREE.Vector3(0,1,0))}else{desired=car.position.clone().add(new THREE.Vector3(0,2.25,0)).addScaledVector(backVec,-.25);look=car.position.clone().addScaledVector(backVec,18).add(new THREE.Vector3(0,1.6,0))}
+camera.position.lerp(desired,1-Math.exp(-4.5*dt));camera.lookAt(look);
+document.querySelector('#speed').textContent=String(Math.round(Math.abs(speed)*3.6)).padStart(3,'0');document.querySelector('#gear').textContent=speed<1?'N':String(Math.min(6,Math.floor(Math.abs(speed)/10)+1));document.querySelector('#power').style.width=Math.min(100,Math.abs(speed)/62*100)+'%';
+}
+renderer.render(scene,camera)}
+requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7))});
+</script>
+</body></html>
