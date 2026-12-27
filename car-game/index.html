@@ -9,6 +9,7 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#1b2230;color:#fff;font:500 16px 'Barlow Condensed',sans-serif;touch-action:none;user-select:none}
 #speed{position:fixed;right:24px;bottom:110px;font:italic 700 72px 'Barlow Condensed',sans-serif;color:#f7b500;text-shadow:0 2px 8px #000}
 #speed small{font-size:22px;color:#fff;margin-left:6px}
+#credit{position:fixed;left:0;right:0;bottom:2px;text-align:center;font-size:12px;opacity:.7}
 #help{position:fixed;left:16px;top:16px;text-shadow:0 1px 4px #000}
 button{font:inherit;color:#fff;background:#0007;border:1px solid #fff6;border-radius:10px;touch-action:none}
 #quality{position:fixed;right:16px;top:16px;padding:8px 14px}
@@ -20,7 +21,8 @@ button{font:inherit;color:#fff;background:#0007;border:1px solid #fff6;border-ra
 </script>
 </head>
 <body>
-<div id="help">Drive with WASD or arrow keys. Space brakes.</div>
+<div id="help">Drive with WASD or arrow keys. Space brakes.<div id="load">Loading detailed cars…</div></div>
+<div id="credit">Car model: Car Concept, Khronos glTF Sample Assets (CC BY 4.0), from a CC0 model by Unity Fan. Glass and paint modified.</div>
 <button id="quality">Graphics: high</button>
 <div id="speed">0<small>mph</small></div>
 <div class="pad" style="left:16px"><button data-k="left">◀</button><button data-k="right">▶</button></div>
@@ -32,6 +34,7 @@ import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 const P=76, N=4, EDGE=N*P, rand=(a,b)=>a+Math.random()*(b-a), V=(x,y,z)=>new THREE.Vector3(x,y,z);
@@ -147,9 +150,9 @@ function profile(points,width,mat){
   return new THREE.Mesh(g,mat);
 }
 function makeCar(color){
-  const car=new THREE.Group();
+  const car=new THREE.Group(), body=new THREE.Group(); car.add(body); car.userData.body=body;
   const paint=new THREE.MeshPhysicalMaterial({color,metalness:0.55,roughness:0.3,clearcoat:1,clearcoatRoughness:0.05});
-  const add=(m,x=0,y=0,z=0)=>{m.position.set(x,y,z); m.castShadow=true; car.add(m);};
+  const add=(m,x=0,y=0,z=0)=>{m.position.set(x,y,z); m.castShadow=true; body.add(m);};
   add(profile([[-2.2,0.45],[2.2,0.45],[2.3,0.85],[1.1,1.1],[-1.7,1.15],[-2.25,0.95]],1.8,paint));
   add(profile([[-1.4,1.15],[1,1.1],[0.3,1.65],[-0.8,1.68]],1.55,glass));
   add(new THREE.Mesh(new THREE.BoxGeometry(1.6,0.08,1.1),paint),0,1.79,-0.25);
@@ -164,6 +167,36 @@ function makeCar(color){
   scene.add(car); return car;
 }
 const player={mesh:makeCar(0xb0101c),pos:V(-4,0,10),yaw:0,speed:0};
+
+// Detailed car model; the simple cars remain for distance and as a fallback
+let model=null;
+new GLTFLoader().load('https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CarConcept/glTF-Binary/CarConcept.glb',gltf=>{
+  const root=gltf.scene, box=new THREE.Box3().setFromObject(root);
+  const size=box.getSize(V(0,0,0)), mid=box.getCenter(V(0,0,0)), k=4.6/size.z;
+  root.scale.multiplyScalar(k); root.position.set(-mid.x*k,-box.min.y*k,-mid.z*k);
+  root.traverse(o=>{
+    if(!o.isMesh) return;
+    o.castShadow=o.receiveShadow=true;
+    const m=o.material;
+    if(m.transmission>0){m.transmission=0; m.transparent=true; m.opacity=0.4;}
+  });
+  model=new THREE.Group(); model.add(root);
+  showDetail(player.mesh,true);
+  document.getElementById('load').textContent='';
+},e=>{document.getElementById('load').textContent=`Loading detailed cars… ${(e.loaded/1e6).toFixed(1)} of 11.8 MB`;},
+()=>{document.getElementById('load').textContent='Detailed cars did not load. Reload the page to try again.';});
+function showDetail(car,near,color){
+  const u=car.userData;
+  if(near&&!u.hd){
+    u.hd=model.clone();
+    if(color!==undefined) u.hd.traverse(o=>{
+      if(o.isMesh&&o.material.name.startsWith('Paint')){o.material=o.material.clone(); o.material.color.set(color);}
+    });
+    car.add(u.hd);
+  }
+  if(u.hd) u.hd.visible=near;
+  u.body.visible=!near;
+}
 
 // AI traffic: keeps right, queues, takes turns at intersections
 const DIRS=[[1,0],[-1,0],[0,1],[0,-1]].map(([x,z])=>V(x,0,z));
@@ -190,7 +223,8 @@ while(traffic.length<40){
   const key=`${node.x},${node.z},${dir.x},${dir.z}`;
   if(used.has(key)||Math.abs(node.x+dir.x*P)>EDGE||Math.abs(node.z+dir.z*P)>EDGE||node.length()<P*1.5) continue;
   used.add(key);
-  const c={mesh:makeCar(colors[Math.random()*colors.length|0]),node,dir,heading:dir.clone(),speed:rand(9,14)};
+  const color=colors[Math.random()*colors.length|0];
+  const c={color,mesh:makeCar(color),node,dir,heading:dir.clone(),speed:rand(9,14)};
   plan(c); c.mesh.position.copy(c.path.v1); c.mesh.rotation.y=Math.atan2(dir.x,dir.z); traffic.push(c);
 }
 function blocked(c){
@@ -273,7 +307,10 @@ const speedEl=document.getElementById('speed').firstChild, clock=new THREE.Clock
 renderer.setAnimationLoop(()=>{
   const dt=Math.min(clock.getDelta(),0.05);
   drivePlayer(dt);
-  traffic.forEach(c=>drive(c,dt));
+  traffic.forEach(c=>{
+    drive(c,dt);
+    if(model) showDetail(c.mesh,high&&c.mesh.position.distanceTo(player.pos)<35,c.color);
+  });
   const fwd=V(Math.sin(player.yaw),0,Math.cos(player.yaw));
   camPos.lerp(player.pos.clone().addScaledVector(fwd,-11).setY(4.6),1-Math.exp(-6*dt));
   camera.position.copy(camPos);
