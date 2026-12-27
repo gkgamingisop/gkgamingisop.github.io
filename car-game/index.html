@@ -1,86 +1,287 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#131b22">
-  <meta name="description" content="A relaxed 3D driving game prototype set in a procedural Manhattan street grid.">
-  <title>Manhattan Drive — Stage 1</title>
-  <link rel="stylesheet" href="./src/style.css">
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
-      }
-    }
-  </script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Manhattan drive</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;1,700&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#1b2230;color:#fff;font:500 16px 'Barlow Condensed',sans-serif;touch-action:none;user-select:none}
+#speed{position:fixed;right:24px;bottom:110px;font:italic 700 72px 'Barlow Condensed',sans-serif;color:#f7b500;text-shadow:0 2px 8px #000}
+#speed small{font-size:22px;color:#fff;margin-left:6px}
+#help{position:fixed;left:16px;top:16px;text-shadow:0 1px 4px #000}
+button{font:inherit;color:#fff;background:#0007;border:1px solid #fff6;border-radius:10px;touch-action:none}
+#quality{position:fixed;right:16px;top:16px;padding:8px 14px}
+.pad{position:fixed;bottom:20px;display:flex;gap:10px}
+.pad button{width:68px;height:68px;font-size:26px}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
 </head>
 <body>
-  <main id="game" aria-label="3D Manhattan driving game"></main>
+<div id="help">Drive with WASD or arrow keys. Space brakes.</div>
+<button id="quality">Graphics: high</button>
+<div id="speed">0<small>mph</small></div>
+<div class="pad" style="left:16px"><button data-k="left">◀</button><button data-k="right">▶</button></div>
+<div class="pad" style="right:16px"><button data-k="down">▼</button><button data-k="up">▲</button></div>
+<script type="module">
+import * as THREE from 'three';
+import {Sky} from 'three/addons/objects/Sky.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
-  <div id="loading"><span>BUILDING THE CITY...</span></div>
+const P=76, N=4, EDGE=N*P, rand=(a,b)=>a+Math.random()*(b-a), V=(x,y,z)=>new THREE.Vector3(x,y,z);
 
-  <header class="hud topbar">
-    <div class="brand">
-      <strong>MANHATTAN DRIVE</strong>
-      <span>FREE ROAM · NEW YORK CITY</span>
-    </div>
-    <div class="hud-actions">
-      <button id="graphics-button" class="hud-button" type="button" aria-pressed="true">GRAPHICS: HIGH</button>
-      <button id="camera-button" class="hud-button" type="button">CHASE CAM&nbsp; C</button>
-    </div>
-  </header>
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=0.55;
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
 
-  <div class="help-wrap">
-    <button id="help-button" class="help-button" type="button">CONTROLS ?</button>
-    <div id="controls-help" class="controls-help">
-      <b>W / ↑</b> Accelerate<br>
-      <b>S / ↓</b> Brake or reverse<br>
-      <b>A / ←</b> Steer left<br>
-      <b>D / →</b> Steer right<br>
-      <b>SPACE</b> Handbrake<br>
-      <b>C</b> Change camera
-    </div>
-  </div>
+const scene=new THREE.Scene();
+scene.fog=new THREE.FogExp2(0xc9a58a,0.0028);
+const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,0.5,1500);
 
-  <div class="hud bottom-left">
-    <div id="surface-label" class="surface">CITY STREETS</div>
-  </div>
+// Golden-hour sky, also used for reflections
+const sunDir=new THREE.Vector3().setFromSphericalCoords(1,THREE.MathUtils.degToRad(72),THREE.MathUtils.degToRad(25));
+const sky=new Sky(); sky.scale.setScalar(5000);
+Object.assign(sky.material.uniforms.turbidity,{value:6});
+sky.material.uniforms.rayleigh.value=2.2;
+sky.material.uniforms.sunPosition.value.copy(sunDir);
+const envScene=new THREE.Scene(); envScene.add(sky);
+scene.environment=new THREE.PMREMGenerator(renderer).fromScene(envScene).texture;
+scene.environmentIntensity=0.6;
+scene.add(sky);
 
-  <div class="hud bottom-right">
-    <div class="speed-panel">
-      <div class="speed-heading"><span>VEHICLE SPEED</span><span id="gear-value">N</span></div>
-      <div class="speed-reading"><span id="speed-value">00</span><span class="speed-unit">KM/H</span></div>
-    </div>
-  </div>
+const sun=new THREE.DirectionalLight(0xffc58a,4.5);
+sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); sun.shadow.bias=-0.0005;
+Object.assign(sun.shadow.camera,{left:-90,right:90,top:90,bottom:-90,far:600});
+scene.add(sun,sun.target,new THREE.HemisphereLight(0x9fb8ff,0x4a3a30,0.9));
 
-  <div class="touch-controls" aria-label="Touch driving controls">
-    <div class="touch-pad">
-      <button class="touch-button" type="button" data-control="left" aria-label="Steer left">←</button>
-      <button class="touch-button" type="button" data-control="right" aria-label="Steer right">→</button>
-    </div>
-    <div class="touch-actions">
-      <button class="touch-button wide" type="button" data-control="reverse" aria-label="Brake or reverse">BRAKE</button>
-      <button class="touch-button wide" type="button" data-control="forward" aria-label="Accelerate">GO</button>
-    </div>
-  </div>
+function canvasTex(w,h,draw){
+  const c=document.createElement('canvas'); c.width=w; c.height=h; draw(c.getContext('2d'));
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; return t;
+}
 
-  <div class="stage-note">STAGE 1 / 5 · ROAD GRID AND DRIVING</div>
+// Road
+const asphalt=canvasTex(256,256,g=>{
+  g.fillStyle='#3a3b3e'; g.fillRect(0,0,256,256);
+  for(let i=0;i<6000;i++){const v=rand(30,90)|0; g.fillStyle=`rgb(${v},${v},${v})`; g.fillRect(rand(0,256),rand(0,256),2,2);}
+});
+asphalt.repeat.set(90,90);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(1400,1400),new THREE.MeshStandardMaterial({map:asphalt,roughness:0.55,metalness:0.1}));
+ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
 
-  <section id="intro" class="intro" aria-labelledby="intro-title">
-    <div class="intro-card">
-      <div class="eyebrow">A NEW YORK FREE-DRIVE PROTOTYPE</div>
-      <h1 id="intro-title">Take the<br>long way.</h1>
-      <p>Explore a small procedural Manhattan street grid in an original car. No missions, no timer — just relaxed driving.</p>
-      <div class="intro-meta">
-        <span>THIRD-PERSON CAMERA</span>
-        <span>KEYBOARD + TOUCH</span>
-        <span>STAGE 1 / 5</span>
-      </div>
-      <button id="start-button" class="intro-button" type="button">START DRIVING&nbsp; →</button>
-    </div>
-  </section>
+// Lane lines and crosswalks
+const marks=[];
+const mark=(x,z,w,d,c)=>marks.push({x,z,w,d,c});
+for(let i=-N;i<=N;i++) for(let j=-N;j<=N;j++){
+  const x=i*P, z=j*P;
+  for(let t=14;t<P-12;t+=7){
+    if(j<N) mark(x,z+t,0.25,3.5,0xd9a400);
+    if(i<N) mark(x+t,z,3.5,0.25,0xd9a400);
+  }
+  for(let s=-7;s<=7;s+=2) for(const e of [-10,10]){ mark(x+s,z+e,0.9,3,0xbbbbbb); mark(x+e,z+s,3,0.9,0xbbbbbb); }
+}
+const lines=new THREE.InstancedMesh(new THREE.BoxGeometry(1,0.02,1),new THREE.MeshStandardMaterial({roughness:0.6}),marks.length);
+const m4=new THREE.Matrix4(), col=new THREE.Color();
+marks.forEach((m,i)=>{
+  lines.setMatrixAt(i,m4.makeScale(m.w,1,m.d).setPosition(m.x,0.01,m.z));
+  lines.setColorAt(i,col.set(m.c));
+});
+lines.receiveShadow=true; scene.add(lines);
 
-  <script type="module" src="./src/main.js"></script>
+// Sidewalks and buildings
+const walls=['#8a4b38','#b7a488','#5d6b78','#d2c8b8','#33424f'];
+const styles=walls.map(wall=>{
+  const lit=[];
+  const draw=(glow)=>g=>{
+    g.fillStyle=glow?'#000':wall; g.fillRect(0,0,256,512);
+    for(let r=0;r<8;r++) for(let c=0;c<4;c++){
+      const i=r*4+c; if(!glow) lit[i]=Math.random()<0.18;
+      if(glow&&!lit[i]) continue;
+      g.fillStyle=lit[i]?'#ffd58a':'#1c2a3a'; g.fillRect(c*64+10,r*64+12,44,42);
+      if(!glow){g.fillStyle='#ffffff22'; g.fillRect(c*64+10,r*64+12,44,14);}
+    }
+  };
+  return {geo:[],mat:new THREE.MeshStandardMaterial({map:canvasTex(256,512,draw(false)),emissiveMap:canvasTex(256,512,draw(true)),emissive:0xffffff,emissiveIntensity:1.6,roughness:0.45,metalness:0.25})};
+});
+const walks=[];
+for(let i=-N-1;i<=N;i++) for(let j=-N-1;j<=N;j++){
+  const cx=(i+0.5)*P, cz=(j+0.5)*P;
+  walks.push(new THREE.BoxGeometry(60,0.3,60).translate(cx,0.15,cz));
+  for(const dx of [-13,13]) for(const dz of [-13,13]){
+    const w=rand(19,24), d=rand(19,24), h=18+Math.random()**2.5*130;
+    const g=new THREE.BoxGeometry(w,h,d), uv=g.attributes.uv;
+    for(let k=0;k<24;k++){
+      if(k>=8&&k<16) uv.setXY(k,0.001,0.001);
+      else uv.setXY(k,uv.getX(k)*Math.round((k<8?d:w)/12),uv.getY(k)*Math.round(h/28+0.5));
+    }
+    styles[Math.random()*styles.length|0].geo.push(g.translate(cx+dx,h/2,cz+dz));
+  }
+}
+function addMerged(geos,mat){
+  const m=new THREE.Mesh(mergeGeometries(geos),mat); m.castShadow=m.receiveShadow=true; scene.add(m);
+}
+styles.forEach(s=>addMerged(s.geo,s.mat));
+addMerged(walks,new THREE.MeshStandardMaterial({color:0x8d8a84,roughness:0.9}));
+
+// Cars
+const glass=new THREE.MeshPhysicalMaterial({color:0x0b1118,roughness:0.05,metalness:0.6});
+const tyre=new THREE.MeshStandardMaterial({color:0x111111,roughness:0.85});
+const chrome=new THREE.MeshStandardMaterial({color:0xcccccc,roughness:0.2,metalness:1});
+const headMat=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xfff2d0,emissiveIntensity:4});
+const tailMat=new THREE.MeshStandardMaterial({color:0x550000,emissive:0xff1500,emissiveIntensity:2.5});
+function profile(points,width,mat){
+  const s=new THREE.Shape(points.map(p=>new THREE.Vector2(...p)));
+  const g=new THREE.ExtrudeGeometry(s,{depth:width,bevelThickness:0.12,bevelSize:0.12,bevelSegments:4});
+  g.translate(0,0,-width/2); g.rotateY(-Math.PI/2);
+  return new THREE.Mesh(g,mat);
+}
+function makeCar(color){
+  const car=new THREE.Group();
+  const paint=new THREE.MeshPhysicalMaterial({color,metalness:0.55,roughness:0.3,clearcoat:1,clearcoatRoughness:0.05});
+  const add=(m,x=0,y=0,z=0)=>{m.position.set(x,y,z); m.castShadow=true; car.add(m);};
+  add(profile([[-2.2,0.45],[2.2,0.45],[2.3,0.85],[1.1,1.1],[-1.7,1.15],[-2.25,0.95]],1.8,paint));
+  add(profile([[-1.4,1.15],[1,1.1],[0.3,1.65],[-0.8,1.68]],1.55,glass));
+  add(new THREE.Mesh(new THREE.BoxGeometry(1.6,0.08,1.1),paint),0,1.79,-0.25);
+  for(const x of [-0.95,0.95]) for(const z of [-1.45,1.45]){
+    const w=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,0.35,24),tyre); w.rotation.z=Math.PI/2; add(w,x,0.45,z);
+    const h=new THREE.Mesh(new THREE.CylinderGeometry(0.25,0.25,0.38,12),chrome); h.rotation.z=Math.PI/2; add(h,x,0.45,z);
+  }
+  for(const x of [-0.6,0.6]){
+    add(new THREE.Mesh(new THREE.BoxGeometry(0.45,0.14,0.08),headMat),x,0.82,2.38);
+    add(new THREE.Mesh(new THREE.BoxGeometry(0.5,0.12,0.08),tailMat),x,0.95,-2.36);
+  }
+  scene.add(car); return car;
+}
+const player={mesh:makeCar(0xb0101c),pos:V(-4,0,10),yaw:0,speed:0};
+
+// AI traffic: keeps right, queues, takes turns at intersections
+const DIRS=[[1,0],[-1,0],[0,1],[0,-1]].map(([x,z])=>V(x,0,z));
+const right=d=>V(-d.z,0,d.x);
+const locks=new Map();
+function plan(c){ // straight run up to the next intersection
+  const node=c.node.clone().addScaledVector(c.dir,P);
+  const a=c.node.clone().addScaledVector(right(c.dir),4).addScaledVector(c.dir,12);
+  const b=node.clone().addScaledVector(right(c.dir),4).addScaledVector(c.dir,-12);
+  Object.assign(c,{next:node,path:new THREE.LineCurve3(a,b),turning:false,t:0});
+}
+function turn(c){
+  const options=DIRS.filter(d=>d.dot(c.dir)>-0.5&&Math.abs(c.next.x+d.x*P)<=EDGE&&Math.abs(c.next.z+d.z*P)<=EDGE);
+  const nd=options[Math.random()*options.length|0];
+  const a=c.path.v2.clone();
+  const b=c.next.clone().addScaledVector(right(nd),4).addScaledVector(nd,12);
+  const mid=nd.equals(c.dir)?a.clone().lerp(b,0.5):c.next.clone().addScaledVector(right(c.dir),4).addScaledVector(right(nd),4);
+  Object.assign(c,{node:c.next,dir:nd,path:new THREE.QuadraticBezierCurve3(a,mid,b),turning:true,t:0});
+}
+const colors=[0xf7b500,0xf7b500,0xf7b500,0xdddddd,0x222831,0x1f4e8c,0x6b7078];
+const traffic=[], used=new Set();
+while(traffic.length<40){
+  const dir=DIRS[Math.random()*4|0], node=V((Math.random()*9|0)*P-EDGE,0,(Math.random()*9|0)*P-EDGE);
+  const key=`${node.x},${node.z},${dir.x},${dir.z}`;
+  if(used.has(key)||Math.abs(node.x+dir.x*P)>EDGE||Math.abs(node.z+dir.z*P)>EDGE||node.length()<P*1.5) continue;
+  used.add(key);
+  const c={mesh:makeCar(colors[Math.random()*colors.length|0]),node,dir,heading:dir.clone(),speed:rand(9,14)};
+  plan(c); c.mesh.position.copy(c.path.v1); c.mesh.rotation.y=Math.atan2(dir.x,dir.z); traffic.push(c);
+}
+function blocked(c){
+  const side=right(c.heading);
+  const ahead=(p)=>{const r=p.clone().sub(c.mesh.position), f=r.dot(c.heading); return f>0&&f<9&&Math.abs(r.dot(side))<2.5;};
+  return ahead(player.pos)||traffic.some(o=>o!==c&&o.heading.dot(c.heading)>0.5&&ahead(o.mesh.position));
+}
+function drive(c,dt){
+  if(blocked(c)) return;
+  c.t=Math.min(1,c.t+c.speed*dt/c.path.getLength());
+  c.mesh.position.copy(c.path.getPointAt(c.t));
+  c.heading.copy(c.path.getTangentAt(c.t));
+  c.mesh.rotation.y=Math.atan2(c.heading.x,c.heading.z);
+  if(c.t<1) return;
+  if(c.turning){locks.delete(`${c.node.x},${c.node.z}`); plan(c);}
+  else{
+    const key=`${c.next.x},${c.next.z}`;
+    if(!locks.has(key)){locks.set(key,c); turn(c);}
+  }
+}
+
+// Controls
+const keys={};
+const map={KeyW:'up',ArrowUp:'up',KeyS:'down',ArrowDown:'down',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',Space:'brake'};
+for(const type of ['keydown','keyup']) addEventListener(type,e=>{
+  if(map[e.code]){keys[map[e.code]]=type==='keydown'; e.preventDefault();}
+});
+document.querySelectorAll('[data-k]').forEach(b=>{
+  b.onpointerdown=()=>keys[b.dataset.k]=true;
+  b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys[b.dataset.k]=false;
+});
+addEventListener('blur',()=>Object.keys(keys).forEach(k=>keys[k]=false));
+
+function drivePlayer(dt){
+  const p=player;
+  if(keys.up) p.speed+=14*dt;
+  if(keys.down) p.speed-=(p.speed>0?28:8)*dt;
+  if(keys.brake) p.speed*=1-4*dt;
+  p.speed=THREE.MathUtils.clamp(p.speed*(1-0.35*dt),-8,36);
+  const steer=(keys.left?1:0)-(keys.right?1:0);
+  p.yaw+=steer*dt*1.9*THREE.MathUtils.clamp(p.speed/10,-1,1)/(1+Math.abs(p.speed)/50);
+  p.pos.x+=Math.sin(p.yaw)*p.speed*dt; p.pos.z+=Math.cos(p.yaw)*p.speed*dt;
+  // curbs
+  const rx=p.pos.x-Math.round(p.pos.x/P)*P, rz=p.pos.z-Math.round(p.pos.z/P)*P;
+  if(Math.abs(rx)>7&&Math.abs(rz)>7){
+    if(Math.abs(rx)<Math.abs(rz)) p.pos.x-=rx-Math.sign(rx)*7; else p.pos.z-=rz-Math.sign(rz)*7;
+    p.speed*=1-2*dt;
+  }
+  p.pos.x=THREE.MathUtils.clamp(p.pos.x,-EDGE-7,EDGE+7);
+  p.pos.z=THREE.MathUtils.clamp(p.pos.z,-EDGE-7,EDGE+7);
+  // bumping traffic
+  for(const c of traffic){
+    const r=p.pos.clone().sub(c.mesh.position), d=r.length();
+    if(d<3.2&&d>0){p.pos.addScaledVector(r,(3.2-d)/d); p.speed*=0.85;}
+  }
+  p.mesh.position.copy(p.pos); p.mesh.rotation.y=p.yaw;
+}
+
+// Rendering
+const target=new THREE.WebGLRenderTarget(innerWidth,innerHeight,{type:THREE.HalfFloatType,samples:4});
+const composer=new EffectComposer(renderer,target);
+composer.addPass(new RenderPass(scene,camera));
+const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.25,0.4,1.4);
+composer.addPass(bloom); composer.addPass(new OutputPass());
+
+let high=true;
+const qb=document.getElementById('quality');
+qb.onclick=()=>{
+  high=!high; qb.textContent='Graphics: '+(high?'high':'low'); qb.blur();
+  bloom.enabled=high; sun.castShadow=high;
+  const pr=high?Math.min(devicePixelRatio,1.5):0.8;
+  renderer.setPixelRatio(pr); composer.setPixelRatio(pr);
+};
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight); composer.setSize(innerWidth,innerHeight);
+});
+
+const speedEl=document.getElementById('speed').firstChild, clock=new THREE.Clock(), camPos=V(-4,5,-2);
+renderer.setAnimationLoop(()=>{
+  const dt=Math.min(clock.getDelta(),0.05);
+  drivePlayer(dt);
+  traffic.forEach(c=>drive(c,dt));
+  const fwd=V(Math.sin(player.yaw),0,Math.cos(player.yaw));
+  camPos.lerp(player.pos.clone().addScaledVector(fwd,-11).setY(4.6),1-Math.exp(-6*dt));
+  camera.position.copy(camPos);
+  camera.lookAt(player.pos.clone().addScaledVector(fwd,8).setY(1.5));
+  sun.position.copy(player.pos).addScaledVector(sunDir,250); sun.target.position.copy(player.pos);
+  speedEl.textContent=Math.round(Math.abs(player.speed)*2.237);
+  composer.render();
+});
+</script>
 </body>
 </html>
