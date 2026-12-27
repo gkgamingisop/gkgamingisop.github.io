@@ -224,12 +224,12 @@ const keyMap = {
 const activeKeys = new Set();
 
 window.addEventListener("keydown", (event) => {
+  if (event.code === "KeyC" && !event.repeat) { toggleCamera(); return; }
   const control = keyMap[event.code];
   if (!control) return;
   event.preventDefault();
   activeKeys.add(event.code);
   input[control] = true;
-  if (event.code === "KeyC" && !event.repeat) toggleCamera();
 });
 window.addEventListener("keyup", (event) => {
   const control = keyMap[event.code];
