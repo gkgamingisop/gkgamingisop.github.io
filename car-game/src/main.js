@@ -309,7 +309,7 @@ function updateCar(dt) {
   steering = THREE.MathUtils.damp(steering, steerTarget, 8.5, dt);
   const speedFactor = THREE.MathUtils.clamp(Math.abs(speed) / 7.5, 0, 1);
   const handbrakeFactor = input.handbrake ? 1.35 : 1;
-  car.rotation.y += steering * STEERING_RATE * speedFactor * handbrakeFactor * Math.sign(speed || 1) * dt;
+  car.rotation.y -= steering * STEERING_RATE * speedFactor * handbrakeFactor * Math.sign(speed || 1) * dt;
 
   car.position.x += Math.sin(car.rotation.y) * speed * dt;
   car.position.z += Math.cos(car.rotation.y) * speed * dt;
