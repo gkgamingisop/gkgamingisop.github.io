@@ -1,9 +1,11 @@
+import { keys, initInput } from './systems/input.js';
+
 (()=> {
 const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
 let W=0,H=0,dpr=1;
 const SEG=180,SEG_LEN=180,ROAD=1900,DRAW=145;
 let segments=[],position=0,playerX=0,speed=0,distance=0,best=Number(localStorage.getItem('opd-best')||0),cash=Number(localStorage.getItem('opd-cash')||0),running=false,last=0,fuel=100,damage=0,engine=0,handling=0,carIndex=0,weather='clear',roadMode='country',gear=1,missionTarget=1,missionDone=0,shake=0,dayTime=0;
-const keys={}, cars=[
+const cars=[
 {name:'Ranger',desc:'Balanced starter car',price:0,max:190,accel:54,handling:1,color:'#b94b36'},
 {name:'Sprint',desc:'Quick sports coupe',price:700,max:235,accel:72,handling:.92,color:'#d5ad42'},
 {name:'Trail',desc:'Strong off-road SUV',price:1100,max:175,accel:48,handling:1.22,color:'#547b56'},
@@ -36,10 +38,9 @@ function rain(){if(weather!=='rain')return;ctx.strokeStyle='#d9e8ed77';ctx.lineW
 function render(){sky();hills();road();sceneryDraw();trafficDraw();pickupsDraw();let c=cars[carIndex];carShape(W/2+playerX*W*.25,H*.82,Math.min(W,H)/430,c.color,1+damage*.001);rain();if(weather==='fog'){ctx.fillStyle='#c5d0caaa';ctx.fillRect(0,0,W,H)}}
 function update(dt){let c=cars[carIndex],acc=c.accel+engine*9,max=c.max+engine*10;if(keys.up&&fuel>0&&damage<100)speed+=acc*dt;else speed-=13*dt;if(keys.brake||keys.down)speed-=105*dt;if(keys.brake&&speed>5)speed-=25*dt;speed=Math.max(0,Math.min(max,speed));gear=speed<35?1:speed<75?2:speed<125?3:speed<180?4:5;let steer=(keys.right?1:0)-(keys.left?1:0);playerX+=steer*dt*(.72+speed/100)*(c.handling+handling*.12);let curve=curveAt(Math.floor(position/SEG_LEN)%SEG);playerX-=curve*dt*speed*.00085;if(Math.abs(playerX)>1.12){speed=Math.max(0,speed-65*dt);damage=Math.min(100,damage+dt*1.2)}playerX=Math.max(-1.5,Math.min(1.5,playerX));position+=speed*dt*2.1;distance=position/100000;fuel=Math.max(0,fuel-speed*dt*.0021);for(let t of traffic){let z=t.z-position;if(z<0)z+=SEG*SEG_LEN;if(z<600&&z>0&&Math.abs(playerX-t.side)<.22){if(speed>25){damage=Math.min(100,damage+dt*22);speed*=.94;shake=1}}}for(let q of pickups){let z=q.z-position;if(z<0)z+=SEG*SEG_LEN;if(!q.used&&z<350&&z>0&&Math.abs(playerX)<.18){q.used=true;fuel=Math.min(100,fuel+22);cash+=40;save()}}if(distance>=missionTarget){missionDone++;cash+=150;missionTarget=Math.floor(distance)+1;document.getElementById('mission').textContent='CHECKPOINT COMPLETE · +₹150 · NEXT '+missionTarget+' KM';save()}if(distance>best){best=distance;save()}document.getElementById('speed').childNodes[0].textContent=Math.round(speed);document.getElementById('gear').textContent=gear;document.getElementById('distance').textContent=distance.toFixed(1);document.getElementById('best').textContent=best.toFixed(1);document.getElementById('cash').textContent=cash;document.getElementById('fuelText').textContent=Math.round(fuel)+'%';document.getElementById('fuelBar').style.width=fuel+'%';document.getElementById('damageText').textContent=Math.round(damage)+'%';document.getElementById('damageBar').style.width=(100-damage)+'%';if(shake>0)shake*=.9}
 function frame(t){let dt=Math.min((t-last)/1000||0,.04);last=t;if(running)update(dt);render();requestAnimationFrame(frame)}requestAnimationFrame(frame);
-const keymap={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Space:'brake'};addEventListener('keydown',e=>{if(e.code==='KeyM'){menu();return}if(keymap[e.code]){keys[keymap[e.code]]=true;e.preventDefault()}});addEventListener('keyup',e=>{if(keymap[e.code])keys[keymap[e.code]]=false});
-document.querySelectorAll('[data-key]').forEach(b=>{let k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
 function refreshGarage(){let c=cars[carIndex];document.getElementById('carInfo').textContent=c.name+' · '+c.desc+' · '+(owned[carIndex]?'OWNED':'₹'+c.price);document.getElementById('start').textContent=owned[carIndex]?'START DRIVING':'BUY CAR · ₹'+c.price;document.getElementById('upgradeInfo').textContent='Engine level '+engine+' · Handling level '+handling;document.getElementById('cash').textContent=cash}
 function menu(){running=false;document.getElementById('overlay').style.display='grid';refreshGarage()}
+initInput(menu);
 document.getElementById('prevCar').onclick=()=>{carIndex=(carIndex+cars.length-1)%cars.length;refreshGarage()};document.getElementById('nextCar').onclick=()=>{carIndex=(carIndex+1)%cars.length;refreshGarage()};
 document.getElementById('weather').onchange=e=>weather=e.target.value;document.getElementById('roadMode').onchange=e=>{roadMode=e.target.value;segments=segments.map((s,i)=>({curve:curveAt(i),hill:hillAt(i),color:s.color}))};
 document.getElementById('engineBuy').onclick=()=>{if(cash>=250&&engine<5){cash-=250;engine++;save();refreshGarage()}};
